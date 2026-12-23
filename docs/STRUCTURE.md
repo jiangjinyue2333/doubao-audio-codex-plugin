@@ -41,6 +41,7 @@
 | `LICENSE` | 插件 MIT 许可 |
 | `THIRD_PARTY_NOTICES.md` | 上游分发许可和来源说明 |
 | `docs/SECURITY.md` | 密钥保护范围、调用数据流、计费与恢复限制 |
+| `docs/INSTALL.md` | 可转发给智能体的安装指令、正式包下载校验、插件注册与只读验收 |
 | `docs/VALIDATION.md` | 本版本实际完成的验证、未验证范围与验收步骤 |
 | `docs/STRUCTURE.md` | 本文；由 verify.ps1 对源码文件列表验证 |
 

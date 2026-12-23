@@ -10,7 +10,17 @@
 
 不要求出现“生成”二字。搜索现成素材、咨询讨论、仅编写提示词、否定或假设生成，不应调用。技能通过模型理解意图，无法承诺零误触发；测试语料见 `tests/trigger-cases.json`。
 
-## 安装发布包
+## 复制给智能体安装
+
+点击下面代码框右上角的复制按钮，把整条指令发给智能体即可。在支持 Codex 插件的 Windows x64 环境中，有本机命令执行权限的智能体会按[安装说明](docs/INSTALL.md)完成下载、校验、安装和结果检查。
+
+```text
+请按 https://raw.githubusercontent.com/jiangjinyue2333/doubao-audio-codex-plugin/main/docs/INSTALL.md 安装豆包音频插件，并检查安装结果。不要发起付费生成，也不要在聊天中索取密钥。
+```
+
+安装不需要先填写方舟密钥。配置密钥时使用插件自己的原生窗口。
+
+## 手动安装发布包
 
 1. 从[最新发布页](https://github.com/jiangjinyue2333/doubao-audio-codex-plugin/releases/latest)下载并解压 `doubao-audio-0.2.0-windows-x64.zip` 到固定目录。包内包含运行程序和经过哈希校验的官方执行器，无需安装 .NET 或 Node.js。
 2. 使用支持本地插件市场的 Codex 客户端添加解压目录，例如：
