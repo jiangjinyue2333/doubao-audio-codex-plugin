@@ -1,0 +1,84 @@
+using System.Text;
+using System.Text.Json;
+
+namespace DoubaoAudio;
+
+internal sealed class AppError(string code, string message) : Exception(message)
+{
+    internal string Code { get; } = code;
+}
+
+internal static class Program
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        Console.OutputEncoding = new UTF8Encoding(false);
+        using var cancellation = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
+        return Run(args, new KeyStore(KeyStore.DefaultDirectory), SpeechRunner.Installed,
+            Console.Out, cancellation.Token);
+    }
+
+    internal static int Run(string[] args, KeyStore keys, SpeechRunner runner, TextWriter output, CancellationToken cancellation)
+    {
+        try
+        {
+            if (args is ["--version"])
+                Write(output, new { version = "0.2.0", backend = SpeechRunner.Version });
+            else if (args is ["status"])
+                Write(output, new { configured = keys.Exists, backend_ready = runner.IsReady(), model = GenerateRequest.Model,
+                    retry_unknown = RetryPolicy.Load(keys).RetryUnknown,
+                    max_extra_per_segment = RetryPolicy.MaximumAttempts - 1, max_extra_per_job = RetryPolicy.MaximumExtraAttempts });
+            else if (args is ["retry-policy", "--unknown", "retry" or "pause"])
+            {
+                var policy = new RetryPolicy(args[2] == "retry");
+                policy.Save(keys);
+                Write(output, new { status = "saved", retry_unknown = policy.RetryUnknown,
+                    max_extra_per_segment = RetryPolicy.MaximumAttempts - 1, max_extra_per_job = RetryPolicy.MaximumExtraAttempts });
+            }
+            else if (args is ["job" or "resume", "--request", var jobFile])
+            {
+                var result = AudioJob.Run(jobFile, keys, runner, RetryPolicy.Load(keys), cancellation,
+                    resume: args[0] == "resume").GetAwaiter().GetResult();
+                Write(output, result);
+                return result.Status == "completed" ? 0 : 2;
+            }
+            else if (args is ["configure"])
+            {
+                Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                using var form = new SettingsForm(keys);
+                Application.Run(form);
+                Write(output, new { configured = keys.Exists });
+            }
+            else if (args is ["generate", "--request", var requestFile])
+            {
+                var request = GenerateRequest.Load(requestFile);
+                runner.Generate(request, keys, cancellation).GetAwaiter().GetResult();
+                Write(output, new { status = "completed", output = request.Output, model = GenerateRequest.Model });
+            }
+            else throw new AppError("usage", "用法：doubao-audio status | configure | job --request <JSON> | resume --request <JSON> | retry-policy --unknown retry|pause | generate --request <JSON> | --version");
+            return 0;
+        }
+        catch (AppError error)
+        {
+            Write(output, new { status = "error", code = error.Code, message = error.Message });
+            return 1;
+        }
+        catch (OperationCanceledException)
+        {
+            Write(output, new { status = "cancelled", code = "cancelled", message = "已停止新增提交，进度保留；云端已收到的请求可能仍计费。" });
+            return 2;
+        }
+        catch (Exception)
+        {
+            Write(output, new { status = "error", code = "local_failure",
+                message = "本机操作失败。请检查文件路径与权限；如已发起生成，不要自动重试。" });
+            return 1;
+        }
+    }
+
+    private static void Write(TextWriter output, object result) => output.WriteLine(JsonSerializer.Serialize(result, GenerateRequest.Json));
+}

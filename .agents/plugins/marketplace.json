@@ -1,0 +1,10 @@
+{
+  "name": "doubao-audio-local",
+  "interface": { "displayName": "豆包音频插件" },
+  "plugins": [{
+    "name": "doubao-audio",
+    "source": { "source": "local", "path": "./" },
+    "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+    "category": "Productivity"
+  }]
+}

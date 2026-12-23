@@ -1,0 +1,9 @@
+{
+  "version": "0.1.76",
+  "model": "doubao-seed-audio-1-5-261128",
+  "packageUrl": "https://registry.npmjs.org/@volcengine/speech-cli/-/speech-cli-0.1.76.tgz",
+  "packageSha512": "1tbw/A5Z/SJhultVVq4NvYBGqnT5pL/HwV0wmFLDD0IXXCAtaOQL72aLcKciSWHvRsAf8l3MV+iVIX85cKl+Mw==",
+  "archiveUrl": "https://doubao-speech.tos-cn-beijing.volces.com/releases/speech-cli/v0.1.76/speech-cli_0.1.76_windows_amd64.zip",
+  "archiveSha256": "ce3377c1c8ca8978b1eaa34c0d14688c03a95def619fa177648df7d4ae17b99f",
+  "binarySha256": "12d9a9a3519f46b3554a6ead98249d5e209ef4a565e97a82e22695e06e63e8b7"
+}
