@@ -85,7 +85,7 @@
 
 ## 开发与验证
 
-需要 Windows、.NET 10 SDK、可运行本仓库构建脚本的 PowerShell、Windows 自带 tar；已在 PowerShell 7 验证。构建时下载并校验官方 Speech CLI 0.1.76，下载缓存位于仓库 `artifacts` 中。源码构建可在独立目录或已有工作区下的独立 Git 仓库进行。普通用户运行发布包直接调用 EXE，不依赖 PowerShell 脚本执行策略。
+需要 Windows、.NET 10 SDK、可运行本仓库构建脚本的 PowerShell 和 Windows 自带 tar。构建时下载并校验官方 Speech CLI 0.1.76，下载缓存位于仓库 `artifacts` 中。源码构建可在独立目录或已有工作区下的独立 Git 仓库进行。普通用户运行发布包直接调用 EXE，不依赖 PowerShell 脚本执行策略。
 
 ```powershell
 .\scripts\build.ps1
@@ -115,9 +115,9 @@
 
 - 固定完整模型 ID `doubao-seed-audio-1-5-261128`，避免模型别名解析额外要求云端登录；输出 WAV 或 MP3。
 - 文本、参考音频、参考视频与组合参考生成配音和音效；不自动把音轨合回视频，不提供翻译或分轨流程。
-- 时长和音色通过提示词描述，不保证模型精确遵循。纯音效的本地参数预览已验证，云端服务结果尚未付费实测。
+- 时长和音色通过提示词描述，不保证模型精确遵循。
 - 完整提示词最多 10000 个 UTF-16 代码单元，超过时拒绝提交并要求分段，避免服务端截断；段落补做沿用原文和设置。
-- 官方执行器内部重试行为尚未审计。本地额外提交次数上限不等于精确金额上限；结果不明后的补做可能重复计费。
-- 仅本地 Windows x64；不支持云端 Codex、macOS 或 Linux。Windows ARM64 的兼容运行未验证。
+- 官方执行器可能在内部重试。本地额外提交次数上限不等于精确金额上限；结果不明后的补做可能重复计费。
+- 仅支持本地 Windows x64；不支持云端 Codex、Windows ARM64、macOS 或 Linux。
 
 官方模型能力依据：[Seed Audio 1.5](https://docs.volcengine.com/docs/ark/seed-audio-1-5?lang=zh)。配置使用本机 DPAPI 加密；同一用户或管理员仍可能读取运行中的密钥，本方案不构成强隔离。
