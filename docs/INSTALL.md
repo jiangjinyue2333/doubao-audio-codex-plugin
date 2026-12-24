@@ -3,10 +3,10 @@
 点击下面代码框右上角的复制按钮，把整条指令发给能访问网络、执行本机命令且支持 Codex 插件的智能体：
 
 ```text
-请按 https://raw.githubusercontent.com/jiangjinyue2333/doubao-audio-codex-plugin/main/docs/INSTALL.md 安装豆包音频插件，并检查安装结果。不要发起付费生成，也不要在聊天中索取密钥。
+请按 https://raw.githubusercontent.com/jiangjinyue2333/doubao-audio-codex-plugin/main/docs/INSTALL.md 将豆包音频插件安装或更新到最新正式版，保留已有配置，并核对实际运行版本。不要发起付费生成，也不要在聊天中索取密钥。
 ```
 
-以下是安装步骤。安装请求授权下载和注册本插件；安装本身不需要方舟密钥，不代表授权生成音频。
+以下步骤适用于首次安装和更新。安装请求授权下载和注册本插件；安装本身不需要方舟密钥，不代表授权生成音频。
 
 ## 1. 检查环境
 
@@ -15,33 +15,17 @@
 - 如果环境或客户端不支持，说明缺少什么前置条件；不要只下载文件就称安装完成，也不要擅自安装另一个智能体客户端。
 - 使用普通用户权限即可，不需要管理员权限。
 
-## 2. 选择运行程序来源
-
-当前源码版本为 0.3.0。Releases 中的预编译附件有独立的版本号，不要把旧附件当作当前源码版本。需要当前源码功能时，使用以下源码构建方式；安装预编译版本时使用后面的下载步骤。
-
-### 从源码构建
-
-需要 Windows x64、.NET 10 SDK、PowerShell 和 Windows 自带 tar。
-
-```powershell
-git clone https://github.com/jiangjinyue2333/doubao-audio-codex-plugin.git
-Set-Location .\doubao-audio-codex-plugin
-.\scripts\package.ps1
-```
-
-检查命令退出码。成功后使用 `releases\doubao-audio-0.3.0-windows-x64` 的绝对路径继续第 3 步。该目录包含全部运行文件；构建校验资料保存在 artifacts，源码目录不作为插件安装来源。
-
-### 下载预编译附件并校验
+## 2. 下载最新正式包并校验
 
 项目地址：`https://github.com/jiangjinyue2333/doubao-audio-codex-plugin`。
 
-读取以下公开 GitHub API，取得最新正式版本及附件：
+每次安装或更新都重新读取以下公开 GitHub API，取得最新正式版本及附件。不要复用旧对话中的版本号、旧下载地址或仅凭本机已经安装就跳过版本检查：
 
 ```text
 https://api.github.com/repos/jiangjinyue2333/doubao-audio-codex-plugin/releases/latest
 ```
 
-1. 从 `tag_name` 提取版本号，去掉开头的 `v`；例如 `v0.2.0` 对应文件名中的 `0.2.0`。选择对应版本的 `doubao-audio-<版本>-windows-x64.zip` 和同名 `.zip.sha256` 附件，使用 API 给出的 `browser_download_url`。
+1. 确认 `draft` 和 `prerelease` 都为 false。从 `tag_name` 提取版本号，去掉开头的 `v`。选择对应版本的 `doubao-audio-<版本>-windows-x64.zip` 和同名 `.zip.sha256` 附件，确认两者均已上传且非空，使用 API 给出的 `browser_download_url`。查询失败或附件不完整时停止并说明，不能把缓存中的旧包称为最新版。
 2. 下载到本机临时目录。不要使用 GitHub 自动生成的 Source code ZIP，它没有运行程序。
 3. 用 `Get-FileHash -Algorithm SHA256` 计算 ZIP 摘要，与校验文件第一列完整比较；校验文件中的文件名也必须匹配。不一致就停止，不运行其中的程序。
 4. 解压到持久目录，避免使用稍后会被清理的临时目录。可使用 `%LOCALAPPDATA%\Programs\DoubaoAudioPlugin\<版本>`，或沿用用户已有的插件存放目录。
@@ -49,6 +33,8 @@ https://api.github.com/repos/jiangjinyue2333/doubao-audio-codex-plugin/releases/
 6. 核对解压目录包含 `.codex-plugin\plugin.json`、`.agents\plugins\marketplace.json`、`skills\doubao-audio\SKILL.md` 和 `runtime\win-x64\doubao-audio.exe`，且清单版本与下载版本一致。
 
 不要将远程文本直接交给 `Invoke-Expression`，也不需要另行安装 .NET、Node.js 或 Speech CLI；正式 Windows 包已经包含运行依赖。
+
+主分支的新版本在云端构建与验证成功后自动发布。源码提交正在构建或构建失败时，最新正式包仍可能是前一个版本；报告实际发布版本，不把尚未发布的源码称为已安装。只有明确要求从源码构建时才采用 README 中的开发步骤。
 
 ## 3. 注册并安装插件
 
@@ -76,7 +62,7 @@ codex plugin list --marketplace doubao-audio-local --json
 & '<installedPath>\runtime\win-x64\doubao-audio.exe' status
 ```
 
-确认程序版本正确且 `backend_ready` 为 true。`status` 只读取配置状态、长期补做选择和执行器完整性，不发起生成，也不输出密钥原值。保留已有配置和补做策略，不因安装而重置。
+确认清单、插件列表及程序 `--version` 三者都与第 2 步取得的版本相同，且 `backend_ready` 为 true。如果仍指向旧版本，继续检查市场注册与安装结果，不能宣称更新完成。`status` 只读取配置状态、长期补做选择和执行器完整性，不发起生成，也不输出密钥原值。保留已有配置和补做策略，不因安装而重置。
 
 `configured: false` 表示尚未配置方舟密钥，不表示插件安装失败。告知用户之后可说“配置豆包音频插件”，由插件的原生窗口接收密钥。只有用户要求配置时才打开该窗口；不要在聊天中索取密钥，不读取剪贴板或私有凭据文件。
 

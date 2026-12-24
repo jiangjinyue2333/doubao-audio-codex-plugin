@@ -1,3 +1,5 @@
+param([switch]$Archive)
+
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $root '.codex-plugin\plugin.json') | ConvertFrom-Json
@@ -7,6 +9,8 @@ $output = [IO.Path]::GetFullPath((Join-Path $releases ('doubao-audio-' + $manife
 if (Test-Path -LiteralPath $output) { throw 'Release exists. Bump the version or archive the previous package first.' }
 & (Join-Path $PSScriptRoot 'build.ps1')
 & (Join-Path $PSScriptRoot 'verify.ps1')
+$runtimeVersion = & (Join-Path $root 'runtime\win-x64\doubao-audio.exe') --version
+if ($LASTEXITCODE -ne 0 -or ($runtimeVersion | ConvertFrom-Json).version -cne $manifest.version) { throw 'Runtime version mismatch.' }
 $staging = [IO.Path]::GetFullPath((Join-Path $root ('artifacts\package-' + [Guid]::NewGuid().ToString('N'))))
 New-Item -ItemType Directory -Path $staging | Out-Null
 # Only runtime files, plugin discovery/skills and licenses belong in the portable directory.
@@ -43,3 +47,27 @@ New-Item -ItemType Directory -Force -Path $releases | Out-Null
 Move-Item -LiteralPath $staging -Destination $output
 Write-Output ('Portable release verified: ' + $files.Count + ' files; no PDB, source, user data or development documents.')
 Write-Output $output
+if ($Archive) {
+    $archivePath = Join-Path $root ('artifacts\doubao-audio-' + $manifest.version + '-windows-x64.zip')
+    if ((Test-Path -LiteralPath $archivePath) -or (Test-Path -LiteralPath ($archivePath + '.sha256'))) { throw 'Release archive already exists.' }
+    [IO.Compression.ZipFile]::CreateFromDirectory($output, $archivePath)
+    $zip = [IO.Compression.ZipFile]::OpenRead($archivePath)
+    try {
+        $entries = @($zip.Entries)
+        $expectedNames = @($allowlist | ForEach-Object { $_.Replace('\', '/') })
+        if ($entries.Count -ne $allowlist.Count -or
+            (Compare-Object -ReferenceObject $expectedNames -DifferenceObject @($entries.FullName) -CaseSensitive)) {
+            throw 'Archive does not match the exact file allowlist.'
+        }
+        foreach ($entry in $entries) {
+            $expected = $audit | Where-Object { $_.path.Replace('\', '/') -ceq $entry.FullName }
+            $stream = $entry.Open()
+            try { $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant() }
+            finally { $stream.Dispose() }
+            if ($entry.Length -ne $expected.bytes -or $hash -cne $expected.sha256) { throw 'Archive content mismatch.' }
+        }
+    } finally { $zip.Dispose() }
+    $checksum = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    [IO.File]::WriteAllText($archivePath + '.sha256', $checksum + '  ' + [IO.Path]::GetFileName($archivePath) + "`n", [Text.UTF8Encoding]::new($false))
+    Write-Output ('Download archive verified: ' + $archivePath)
+}

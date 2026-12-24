@@ -1,5 +1,14 @@
 name: Windows package
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-package-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   verify:
     runs-on: windows-latest
@@ -10,9 +19,39 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Build, test and package
         shell: pwsh
-        run: ./scripts/package.ps1
+        run: ./scripts/package.ps1 -Archive
+      - name: Check release failure handling
+        shell: pwsh
+        run: ./tests/Publish.Tests.ps1
+      - name: Read package version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw .codex-plugin/plugin.json | ConvertFrom-Json).version
+          "version=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
           name: doubao-audio-windows-x64
-          path: releases/*
-          include-hidden-files: true
+          path: |
+            artifacts/doubao-audio-${{ steps.version.outputs.version }}-windows-x64.zip
+            artifacts/doubao-audio-${{ steps.version.outputs.version }}-windows-x64.zip.sha256
+          if-no-files-found: error
+  publish:
+    needs: verify
+    if: github.repository == 'jiangjinyue2333/doubao-audio-codex-plugin' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: doubao-audio-windows-x64
+          path: artifacts
+      - name: Publish verified Windows download
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/publish.ps1

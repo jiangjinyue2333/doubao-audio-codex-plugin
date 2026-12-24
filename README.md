@@ -56,14 +56,14 @@
 点击下面代码框右上角的复制按钮，把整条指令发给智能体即可。在支持 Codex 插件的 Windows x64 环境中，有本机命令执行权限的智能体会按[安装说明](docs/INSTALL.md)完成下载、校验、安装和结果检查。
 
 ```text
-请按 https://raw.githubusercontent.com/jiangjinyue2333/doubao-audio-codex-plugin/main/docs/INSTALL.md 安装豆包音频插件，并检查安装结果。不要发起付费生成，也不要在聊天中索取密钥。
+请按 https://raw.githubusercontent.com/jiangjinyue2333/doubao-audio-codex-plugin/main/docs/INSTALL.md 将豆包音频插件安装或更新到最新正式版，保留已有配置，并核对实际运行版本。不要发起付费生成，也不要在聊天中索取密钥。
 ```
 
-安装不需要先填写方舟密钥。配置密钥时使用插件自己的原生窗口。
+这条指令每次查询最新正式发布包，也可用于更新已有安装。安装完成后开启新会话加载新版技能。安装不需要先填写方舟密钥，已有配置会保留；配置密钥时使用插件自己的原生窗口。
 
 ## 手动安装发布包
 
-1. 从[最新发布页](https://github.com/jiangjinyue2333/doubao-audio-codex-plugin/releases/latest)下载正式 Windows 附件并按发布页说明放到固定目录。预编译附件的版本以发布页为准，可能与当前源码不同；要使用当前源码功能，可按下方开发步骤构建。完整运行目录包含程序和经过哈希校验的官方执行器，无需另外安装 .NET 或 Node.js。
+1. 从[最新发布页](https://github.com/jiangjinyue2333/doubao-audio-codex-plugin/releases/latest)下载 Windows ZIP 与同名 `.sha256`，核对摘要后解压到固定目录。新版本会在云端构建与验证成功后自动发布，尚未完成的构建不会替换当前正式包。完整运行目录包含程序和经过哈希校验的官方执行器，无需另外安装 .NET 或 Node.js。
 2. 使用支持本地插件市场的 Codex 客户端添加解压目录，例如：
 
    ```powershell
@@ -94,6 +94,14 @@
 ```
 
 `package.ps1` 会构建、验证结构文档、运行离线测试、执行官方 CLI 无联网预览，最后生成 `releases\doubao-audio-0.3.0-windows-x64` 绿色目录。目录按精确文件白名单组装，仅包含运行程序、插件发现与技能文件、许可证，显式排除并检查 `*.pdb`；逐文件摘要保存在 artifacts。再次发布相同版本不会覆盖旧目录。
+
+## 自动发布
+
+推送到 `main` 后，GitHub Actions 自动构建、验证，并通过 `package.ps1 -Archive` 生成用于下载的绿色包 ZIP 和 SHA-256 文件。ZIP 会复核完整文件白名单及逐文件摘要；验证通过后才上传到 Releases 并设为最新正式版。拉取请求仅构建验证，不发布。也可以在 Actions 页面手动运行 Windows package。
+
+更新应用或包内容时，同步递增 `.codex-plugin/plugin.json`、`Directory.Build.props` 和程序 `--version` 的版本号，再提交源码；无需手动上传下载包。同版本内容变化会使发布失败，已经发布的附件不覆盖。仅修改公开说明、测试或发布流程且不改变包内容时，保留现有正式包。
+
+构建失败时查看 Actions 的失败步骤，修复后重新提交或重跑；安装入口继续提供上一份完整正式包。
 
 验证覆盖本机 DPAPI、参考素材字段和路径、子进程密钥隔离、超时、文件冲突恢复、登录过期与续做，以及配置窗口 LayoutTests。`tests/trigger-cases.json` 是合成的技能触发案例；离线验证不代替真实服务调用、音质检查或实际读屏。
 

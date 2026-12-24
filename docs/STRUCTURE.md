@@ -32,14 +32,16 @@
 | `dependencies/speech-cli.json` | 官方依赖版本、下载源与固定哈希 |
 | `scripts/build.ps1` | 自包含构建、依赖下载校验、许可提取 |
 | `scripts/verify.ps1` | 检查公开文件边界、逐文件结构文档、离线测试与官方无联网预览 |
-| `scripts/package.ps1` | 精确文件白名单生成绿色目录、PDB 检查，摘要保存在 artifacts |
+| `scripts/package.ps1` | 精确文件白名单生成绿色目录、版本与 PDB 检查；可选下载 ZIP 逐文件校验，摘要保存在 artifacts |
+| `scripts/publish.ps1` | 主分支与提交核对、版本保护、下载校验、草稿附件检查后发布 GitHub Release |
+| `tests/Publish.Tests.ps1` | 不联网模拟发布、重跑、旧提交、同版本变更、冲突标签与不完整附件 |
 | `tests/DoubaoAudio.Tests/DoubaoAudio.Tests.csproj` | 无额外测试依赖的 Windows 测试程序 |
 | `tests/DoubaoAudio.Tests/Program.cs` | 假执行器、密钥与失败路径测试、LayoutTests |
 | `tests/DoubaoAudio.Tests/JobTests.cs` | 长期选择、补做上限、续做、取消、永久错误与本地产物恢复回归 |
 | `tests/DoubaoAudio.Tests/ReferenceTests.cs` | 参考素材边界、提交顺序、内容变化拒绝、旧任务兼容与临时文件清理 |
 | `tests/DoubaoAudio.Tests/LoginTests.cs` | 登录替身、过期/失败/取消、任务续做与窗口行为回归 |
 | `tests/trigger-cases.json` | 合成的自然语言触发、参考素材、登录续做与补做案例 |
-| `.github/workflows/ci.yml` | Windows CI 的完整构建、验证与打包 |
+| `.github/workflows/ci.yml` | Windows 构建验证、下载附件保存、主分支自动正式发布；拉取请求不发布 |
 | `.gitignore` | 排除构建缓存、运行程序、发布包和本机配置 |
 | `README.md` | 安装、配置、开发、验证范围 |
 | `LICENSE` | 插件 MIT 许可 |
@@ -63,6 +65,10 @@ AudioJob 在任务旁持有互斥锁，原子更新 .progress.json；提交前�
 
 `runtime` 是构建输出，`artifacts` 是下载、测试、打包缓存和校验资料，`releases` 是绿色交付目录，`bin`/`obj` 是 .NET 中间产物，均不纳入 Git。绿色目录只含运行程序、插件发现/技能文件和许可证；源码、开发文档与用户数据不进入运行目录。
 
+发布数据流：main 提交 → package.ps1 -Archive → 绿色目录与经过逐文件校验的 ZIP / SHA-256 → Actions 构建产物 → publish.ps1 → GitHub Release 草稿 → 附件数量、大小与摘要检查 → 最新正式版。构建任务只读仓库，发布任务仅在官方仓库主分支使用 contents: write。已发布版本不覆盖，应用或包内容变化必须递增版本。安装指令每次从 releases/latest 取正式版本并核对本机实际程序版本。
+
 ## 验证方法
 
 首次 `scripts/build.ps1`，随后 `scripts/verify.ps1`。结构检查枚举全部非生成源码文件，要求每个路径出现在本文，避免代码改动漏更新结构文档。每次发布执行 `scripts/package.ps1`，完成离线测试和 PDB 检查。线上模型质量、意图路由和实际屏幕阅读器行为不得用离线通过替代。
+
+下载包验证执行 `scripts/package.ps1 -Archive`，再运行 `tests/Publish.Tests.ps1`；发布测试替换 Git 与 GitHub 命令，不进行真实请求。云端使用同一组脚本，构建或验证失败时不进入发布任务。
