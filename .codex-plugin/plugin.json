@@ -1,14 +1,14 @@
 {
   "name": "doubao-audio",
-  "version": "0.2.0",
-  "description": "用豆包 Seed Audio 1.5 制作配音和音效；Windows 本机加密保存方舟密钥。",
+  "version": "0.3.0",
+  "description": "用豆包 Seed Audio 1.5 制作配音和音效，支持参考音频和参考视频；Windows 本机加密保存方舟密钥。",
   "author": { "name": "Doubao Audio Plugin contributors" },
   "license": "MIT",
   "skills": "./skills/",
   "onboardingSkill": "./skills/doubao-audio/SKILL.md",
   "interface": {
     "displayName": "豆包音频生成",
-    "shortDescription": "自然语言制作配音与音效，密钥在 Windows 本机加密保存。",
+    "shortDescription": "自然语言制作配音与音效，支持参考音频、视频和组合参考。",
     "category": "Productivity",
     "capabilities": ["Write"],
     "defaultPrompt": ["给这段话配音。", "做个五秒钟的雨声音效。"]

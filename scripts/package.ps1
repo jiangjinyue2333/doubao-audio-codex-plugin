@@ -1,41 +1,45 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $root '.codex-plugin\plugin.json') | ConvertFrom-Json
+if ($manifest.version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version.' }
+$releases = Join-Path $root 'releases'
+$output = [IO.Path]::GetFullPath((Join-Path $releases ('doubao-audio-' + $manifest.version + '-windows-x64')))
+if (Test-Path -LiteralPath $output) { throw 'Release exists. Bump the version or archive the previous package first.' }
 & (Join-Path $PSScriptRoot 'build.ps1')
 & (Join-Path $PSScriptRoot 'verify.ps1')
-$manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $root '.codex-plugin\plugin.json') | ConvertFrom-Json
-$staging = Join-Path $root ('artifacts\package-' + [Guid]::NewGuid().ToString('N'))
+$staging = [IO.Path]::GetFullPath((Join-Path $root ('artifacts\package-' + [Guid]::NewGuid().ToString('N'))))
 New-Item -ItemType Directory -Path $staging | Out-Null
-# An allowlist keeps source, local configuration and build caches out of releases.
-$items = @('.codex-plugin', '.agents', 'skills', 'runtime', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'docs', 'tests\trigger-cases.json')
-foreach ($item in $items) {
-    $source = Join-Path $root $item
-    $files = if (Test-Path -LiteralPath $source -PathType Container) { Get-ChildItem -LiteralPath $source -Recurse -File -Force } else { Get-Item -LiteralPath $source }
-    foreach ($file in $files) {
-        if ($file.Extension -ieq '.pdb') { continue }
-        $relative = $file.FullName.Substring($root.Length + 1)
-        if ($file.Name -match '^(AGENTS|CLAUDE|GEMINI)\.md$|^\.env($|\.)|^retry-policy\.json$|\.(dpapi|log|wav|mp3|lock)$|\.progress\.json$' -or
-            $relative -match '(^|[\\/])(notes|\.codex|\.claude|\.vscode|\.idea|[^\\/]+\.work)([\\/]|$)') {
-            throw 'Non-distributable local file found in package inputs.'
-        }
-        $destination = Join-Path $staging $relative
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
-        Copy-Item -LiteralPath $file.FullName -Destination $destination
-    }
+# Only runtime files, plugin discovery/skills and licenses belong in the portable directory.
+$allowlist = @(
+    '.codex-plugin\plugin.json', '.agents\plugins\marketplace.json',
+    'skills\doubao-audio\SKILL.md', 'skills\doubao-audio\agents\openai.yaml', 'skills\doubao-audio\references\runtime.md',
+    'runtime\win-x64\doubao-audio.exe', 'runtime\win-x64\tools\speech-cli.exe',
+    'runtime\win-x64\tools\LICENSE', 'runtime\win-x64\tools\Third-party software notice.md',
+    'runtime\win-x64\licenses\Microsoft.AspNetCore.App.Runtime.win-x64\LICENSE.txt',
+    'runtime\win-x64\licenses\Microsoft.AspNetCore.App.Runtime.win-x64\THIRD-PARTY-NOTICES.TXT',
+    'runtime\win-x64\licenses\Microsoft.NETCore.App.Runtime.win-x64\LICENSE.TXT',
+    'runtime\win-x64\licenses\Microsoft.NETCore.App.Runtime.win-x64\THIRD-PARTY-NOTICES.TXT',
+    'runtime\win-x64\licenses\Microsoft.WindowsDesktop.App.Runtime.win-x64\LICENSE',
+    'LICENSE', 'THIRD_PARTY_NOTICES.md'
+)
+foreach ($relative in $allowlist) {
+    $source = Join-Path $root $relative
+    if (-not (Test-Path -LiteralPath $source -PathType Leaf) -or [IO.Path]::GetExtension($source) -ieq '.pdb') { throw 'Missing or forbidden release file.' }
+    $destination = Join-Path $staging $relative
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+    Copy-Item -LiteralPath $source -Destination $destination -Exclude '*.pdb'
 }
-$releases = Join-Path $root 'releases'
+$files = @(Get-ChildItem -LiteralPath $staging -Recurse -File -Force)
+$actual = @($files | ForEach-Object { $_.FullName.Substring($staging.Length + 1) })
+if (Compare-Object -ReferenceObject $allowlist -DifferenceObject $actual -CaseSensitive) { throw 'Release does not match the exact file allowlist.' }
+if ($files | Where-Object { $_.Extension -ieq '.pdb' }) { throw 'Forbidden PDB in release.' }
+$audit = @($files | ForEach-Object {
+    [ordered]@{ path=$_.FullName.Substring($staging.Length + 1); bytes=$_.Length; sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+})
+[IO.File]::WriteAllText((Join-Path $root ('artifacts\release-files-' + $manifest.version + '.json')), (ConvertTo-Json -InputObject $audit), [Text.UTF8Encoding]::new($false))
+if (-not $staging.StartsWith([IO.Path]::GetFullPath((Join-Path $root 'artifacts')) + '\', [StringComparison]::OrdinalIgnoreCase) -or
+    -not $output.StartsWith([IO.Path]::GetFullPath($releases) + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Package move escaped release directories.' }
 New-Item -ItemType Directory -Force -Path $releases | Out-Null
-$output = Join-Path $releases ('doubao-audio-' + $manifest.version + '-windows-x64.zip')
-if (Test-Path -LiteralPath $output) { throw 'Release exists. Bump the version or archive the previous package first.' }
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[IO.Compression.ZipFile]::CreateFromDirectory($staging, $output, [IO.Compression.CompressionLevel]::Optimal, $false)
-$archive = [IO.Compression.ZipFile]::OpenRead($output)
-try {
-    $bad = @($archive.Entries | Where-Object {
-        $_.FullName -match '(?i)\.(pdb|dpapi|log|wav|mp3|lock)$|\.progress\.json$|(^|/)(AGENTS|CLAUDE|GEMINI)\.md$|(^|/)retry-policy\.json$|(^|/)\.env($|\.)|(^|/)(notes|\.codex|\.claude|\.vscode|\.idea|[^/]+\.work)/'
-    })
-    if ($bad.Count -gt 0) { throw 'Forbidden file detected in release.' }
-} finally { $archive.Dispose() }
-$hash = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText($output + '.sha256', $hash + '  ' + [IO.Path]::GetFileName($output) + [Environment]::NewLine)
+Move-Item -LiteralPath $staging -Destination $output
+Write-Output ('Portable release verified: ' + $files.Count + ' files; no PDB, source, user data or development documents.')
 Write-Output $output
-Write-Output ('SHA256: ' + $hash)

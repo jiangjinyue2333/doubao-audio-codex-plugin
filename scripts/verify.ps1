@@ -33,3 +33,29 @@ foreach ($prompt in @('Five seconds of gentle rain, no voices.', 'A warm voice s
     if ($result.network_called -ne $false -or $result.payload.model -ne $dependency.model) { throw 'Unexpected preview behavior.' }
 }
 Write-Output 'Official CLI speech and sound-effect dry-runs passed; no paid API calls.'
+$previewDirectory = Join-Path $root ('artifacts\reference-preview-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $previewDirectory | Out-Null
+$audioPath = Join-Path $previewDirectory 'reference audio.wav'
+$videoPath = Join-Path $previewDirectory 'reference video.mp4'
+[IO.File]::WriteAllBytes($audioPath, [Convert]::FromHexString('524946462C00000057415645666D74201000000001000100401F0000803E00000200100064617461080000000000000000000000'))
+[IO.File]::WriteAllBytes($videoPath, [Convert]::FromHexString('00000018667479706D703432000000006D70343269736F6D'))
+$inlineAudio = 'data:audio/wav;base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBytes($audioPath))
+$cases = @(
+    @{ References = @(@{audioUrl=$inlineAudio}); Roles = @('reference_audio'); Uploads = 0 },
+    @{ References = @(@{videoFile=$videoPath}); Roles = @('reference_video'); Uploads = 1 },
+    @{ References = @(@{videoFile=$videoPath}, @{audioUrl=$inlineAudio}, @{audioUrl='https://example.com/voice.mp3'}); Roles = @('reference_video', 'reference_audio', 'reference_audio'); Uploads = 1 },
+    @{ References = @(@{audioUrl='https://example.com/voice.wav'}, @{videoUrl='https://example.com/video.mp4'}); Roles = @('reference_audio', 'reference_video'); Uploads = 0 }
+)
+foreach ($case in $cases) {
+    $referencesPath = Join-Path $previewDirectory 'references.json'
+    [IO.File]::WriteAllText($referencesPath, (ConvertTo-Json -InputObject $case.References), [Text.UTF8Encoding]::new($false))
+    $preview = & $engine audio create --model $dependency.model --prompt 'Use the references to create audio.' --references-file $referencesPath --output (Join-Path $previewDirectory 'preview.wav') --auth api-key --dry-run
+    if ($LASTEXITCODE -ne 0) { throw 'Official reference dry-run failed.' }
+    $result = $preview | ConvertFrom-Json
+    $roles = @($result.payload.content | Where-Object { $_.type -ne 'text' } | ForEach-Object { $_.role })
+    $uploads = @($result.local_uploads | Where-Object { $null -ne $_ })
+    if ($result.network_called -ne $false -or $result.payload.model -ne $dependency.model -or $result.authentication -ne 'ark-api-key' -or
+        ($roles -join ',') -cne ($case.Roles -join ',') -or $uploads.Count -ne $case.Uploads -or
+        (Test-Path -LiteralPath (Join-Path $previewDirectory 'preview.wav'))) { throw 'Unexpected reference preview behavior.' }
+}
+Write-Output 'Official CLI local/HTTPS audio, video and combined reference dry-runs passed; no uploads or paid API calls.'

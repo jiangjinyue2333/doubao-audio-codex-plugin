@@ -20,12 +20,13 @@ internal static class Program
             Console.Out, cancellation.Token);
     }
 
-    internal static int Run(string[] args, KeyStore keys, SpeechRunner runner, TextWriter output, CancellationToken cancellation)
+    internal static int Run(string[] args, KeyStore keys, SpeechRunner runner, TextWriter output, CancellationToken cancellation,
+        Func<bool>? requestMediaLogin = null)
     {
         try
         {
             if (args is ["--version"])
-                Write(output, new { version = "0.2.0", backend = SpeechRunner.Version });
+                Write(output, new { version = "0.3.0", backend = SpeechRunner.Version });
             else if (args is ["status"])
                 Write(output, new { configured = keys.Exists, backend_ready = runner.IsReady(), model = GenerateRequest.Model,
                     retry_unknown = RetryPolicy.Load(keys).RetryUnknown,
@@ -41,22 +42,28 @@ internal static class Program
             {
                 var result = AudioJob.Run(jobFile, keys, runner, RetryPolicy.Load(keys), cancellation,
                     resume: args[0] == "resume").GetAwaiter().GetResult();
+                if (result.NeedsMediaLogin && !cancellation.IsCancellationRequested
+                    && (requestMediaLogin?.Invoke() ?? ShowSettings(keys, runner, cancellation, requireLogin: true)))
+                    result = AudioJob.Run(jobFile, keys, runner, RetryPolicy.Load(keys), cancellation, resume: true).GetAwaiter().GetResult();
                 Write(output, result);
                 return result.Status == "completed" ? 0 : 2;
             }
             else if (args is ["configure"])
             {
-                Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
-                Application.EnableVisualStyles();
-                Application.SetCompatibleTextRenderingDefault(false);
-                using var form = new SettingsForm(keys);
-                Application.Run(form);
+                ShowSettings(keys, runner, cancellation);
                 Write(output, new { configured = keys.Exists });
             }
             else if (args is ["generate", "--request", var requestFile])
             {
                 var request = GenerateRequest.Load(requestFile);
-                runner.Generate(request, keys, cancellation).GetAwaiter().GetResult();
+                try { runner.Generate(request, keys, cancellation).GetAwaiter().GetResult(); }
+                catch (AppError ex) when (ex.Code == "media_login_required")
+                {
+                    if (cancellation.IsCancellationRequested
+                        || !(requestMediaLogin?.Invoke() ?? ShowSettings(keys, runner, cancellation, requireLogin: true)))
+                        throw new OperationCanceledException();
+                    runner.Generate(request, keys, cancellation).GetAwaiter().GetResult();
+                }
                 Write(output, new { status = "completed", output = request.Output, model = GenerateRequest.Model });
             }
             else throw new AppError("usage", "用法：doubao-audio status | configure | job --request <JSON> | resume --request <JSON> | retry-policy --unknown retry|pause | generate --request <JSON> | --version");
@@ -81,4 +88,19 @@ internal static class Program
     }
 
     private static void Write(TextWriter output, object result) => output.WriteLine(JsonSerializer.Serialize(result, GenerateRequest.Json));
+
+    private static bool ShowSettings(KeyStore keys, SpeechRunner runner, CancellationToken cancellation, bool requireLogin = false)
+    {
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        using var form = new SettingsForm(keys, runner, requireLogin);
+        using var registration = cancellation.Register(() =>
+        {
+            try { if (form.IsHandleCreated && !form.IsDisposed) form.BeginInvoke((Action)form.Close); }
+            catch (InvalidOperationException) { }
+        });
+        if (!cancellation.IsCancellationRequested) Application.Run(form);
+        return form.ResumeRequested && !cancellation.IsCancellationRequested;
+    }
 }

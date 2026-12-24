@@ -15,8 +15,11 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         if (args.FirstOrDefault() == "audio") return FakeChild(args);
+        if (args.FirstOrDefault() == "auth") return FakeAuth(args);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        if (args is ["settings-smoke"]) return SettingsSmoke();
+        ResetAuth();
         var directory = Directory.CreateTempSubdirectory("doubao-tests-").FullName;
         try
         {
@@ -29,12 +32,19 @@ internal static partial class Program
             Run("Unknown outcomes follow the saved policy", () => JobUnknownTests(directory));
             Run("Cancellation and permanent errors stop new submissions", () => JobStopTests(directory));
             Run("Recover saved audio without another generation", () => JobRecoveryTests(directory));
+            Run("Reference paths, URLs, limits and nested JSON boundary", () => ReferenceValidationTests(directory));
+            Run("Reference audio, video and combined inputs reach the child", () => ReferenceRunnerTests(directory));
+            Run("Reference retry, cleanup and changed source rejection", () => ReferenceJobTests(directory));
+            Run("Legacy text job progress survives optional references", () => LegacyJobReferenceCompatibilityTests(directory));
+            Run("Official login isolation, expiry, cancellation and failure", () => LoginProcessTests(directory));
+            Run("Expired login prompts once and resumes without resetting counts", () => LoginRecoveryTests(directory));
+            Run("Login window explicit actions, results and close cancellation", () => LoginFormTests(directory));
             Run("LayoutTests", () => LayoutTests(directory));
             Console.WriteLine($"PASS: {passed} test groups; no service requests made.");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
-        finally { Directory.Delete(directory, recursive: true); }
+        finally { ResetAuth(); Directory.Delete(directory, recursive: true); }
     }
 
     private static void Run(string name, Action test)
@@ -155,7 +165,9 @@ internal static partial class Program
         Check(form.SaveButton.TabIndex < form.RemoveButton.TabIndex && form.RemoveButton.TabIndex < form.CloseButton.TabIndex, "Bad tab order");
         Check(form.CancelButton == form.CloseButton && !form.SaveButton.Enabled, "Cancel or save state invalid");
         Check(Math.Abs(form.ClientSize.Width * 96.0 / form.DeviceDpi - 560) < 3, "Logical form width changed at current DPI");
-        foreach (var button in new[] { form.SaveButton, form.RemoveButton, form.CloseButton })
+        Check(form.LoginButton.AccessibleName == "登录火山引擎" && form.LoginStatus.AccessibleName == "登录状态"
+            && form.LoginStatus.ReadOnly && form.LoginStatus.TabIndex < form.LoginButton.TabIndex, "Login keyboard flow invalid");
+        foreach (var button in new[] { form.SaveButton, form.RemoveButton, form.CloseButton, form.LoginButton })
         {
             Check(button.Parent!.ClientRectangle.Contains(button.Bounds), "Button clipped");
             var measured = TextRenderer.MeasureText(button.Text, button.Font);
@@ -180,7 +192,8 @@ internal static partial class Program
             attempt = File.Exists(parts[1]) ? int.Parse(File.ReadAllText(parts[1])) + 1 : 1;
             File.WriteAllText(parts[1], attempt.ToString());
         }
-        if (mode == "FLAKY" && attempt == 1)
+        if (mode is "REFERENCES" or "REFERENCEFLAKY" && !CheckChildReferences(args, parts[1])) return 89;
+        if (mode is "FLAKY" or "REFERENCEFLAKY" && attempt == 1)
         {
             Console.Error.WriteLine(JsonSerializer.Serialize(new { error = new { code = "RateLimitExceeded.EndpointRPMExceeded", message = FakeKey } }));
             return 17;

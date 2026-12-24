@@ -4,7 +4,8 @@ using System.Text.Json.Serialization;
 namespace DoubaoAudio;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-internal sealed record GenerateRequest(string Kind, string Prompt, string Output, string Format = "wav")
+internal sealed record GenerateRequest(string Kind, string Prompt, string Output, string Format = "wav",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MediaReference[]? References = null)
 {
     internal const string Model = "doubao-seed-audio-1-5-261128";
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -16,9 +17,8 @@ internal sealed record GenerateRequest(string Kind, string Prompt, string Output
         try
         {
             using var document = JsonDocument.Parse(File.ReadAllBytes(path));
-            if (document.RootElement.ValueKind != JsonValueKind.Object
-                || document.RootElement.EnumerateObject().GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() != 1))
-                throw new JsonException();
+            if (document.RootElement.ValueKind != JsonValueKind.Object) throw new JsonException();
+            JobRequest.CheckDuplicates(document.RootElement);
             var request = document.RootElement.Deserialize<GenerateRequest>(Json) ?? throw new JsonException();
             request.Validate();
             return request;
@@ -34,6 +34,7 @@ internal sealed record GenerateRequest(string Kind, string Prompt, string Output
             throw new AppError("invalid_request", "完整提示词须为 1 至 10000 个字符；请先分段，避免服务端截断。");
         if (Format is not ("wav" or "mp3"))
             throw new AppError("invalid_request", "仅支持 wav 和 mp3。");
+        MediaReference.ValidateAll(References);
         if (string.IsNullOrWhiteSpace(Output) || Output.Length < 4 || !char.IsAsciiLetter(Output[0])
             || Output[1] != ':' || !Path.IsPathFullyQualified(Output)
             || Output[2] is not ('\\' or '/') || Output[2..].Contains(':')

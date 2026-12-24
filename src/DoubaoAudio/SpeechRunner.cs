@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace DoubaoAudio;
 
@@ -17,30 +18,60 @@ internal sealed class SpeechRunner(string executable, string expectedHash, TimeS
         return Convert.ToHexString(SHA256.HashData(file)).Equals(expectedHash, StringComparison.OrdinalIgnoreCase);
     }
 
-    internal ProcessStartInfo CreateStartInfo(string promptFile, string outputFile, string format, string key)
+    private ProcessStartInfo CreateProcessStartInfo()
     {
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
-            WorkingDirectory = Path.GetDirectoryName(promptFile)!
+            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true
         };
         var inherited = new[] { "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA" }
             .ToDictionary(name => name, Environment.GetEnvironmentVariable);
         start.Environment.Clear();
         foreach (var entry in inherited)
             if (entry.Value is not null) start.Environment[entry.Key] = entry.Value;
+        return start;
+    }
+
+    internal ProcessStartInfo CreateAuthStartInfo(string command)
+    {
+        var start = CreateProcessStartInfo();
+        start.ArgumentList.Add("auth");
+        start.ArgumentList.Add(command);
+        return start;
+    }
+
+    internal ProcessStartInfo CreateStartInfo(string promptFile, string outputFile, string format, string key,
+        string? referencesFile = null)
+    {
+        var start = CreateProcessStartInfo();
+        start.WorkingDirectory = Path.GetDirectoryName(promptFile)!;
         start.Environment["VOLCENGINE_ARK_API_KEY"] = key;
         foreach (var arg in new[] { "audio", "create", "--model", GenerateRequest.Model,
             "--prompt-file", promptFile, "--output", outputFile, "--format", format,
             "--auth", "api-key", "--timeout", "5m" })
             start.ArgumentList.Add(arg);
+        if (referencesFile is not null)
+        {
+            start.ArgumentList.Add("--references-file");
+            start.ArgumentList.Add(referencesFile);
+        }
         return start;
     }
 
-    internal async Task Generate(GenerateRequest request, KeyStore keys, CancellationToken cancellation, string? workspace = null)
+    internal async Task EnsureMediaLogin(GenerateRequest request, CancellationToken cancellation)
+    {
+        if (request.References?.Any(item => item.VideoFile is not null) == true
+            && !await new MediaLogin(this).IsSignedIn(cancellation))
+            throw new AppError("media_login_required", "火山引擎未登录或登录已过期，请在配置窗口登录后继续上传本地视频。");
+    }
+
+    internal async Task Generate(GenerateRequest request, KeyStore keys, CancellationToken cancellation, string? workspace = null,
+        bool mediaLoginChecked = false)
     {
         request.Validate();
+        using var references = new ReferenceFiles(request.References ?? []);
+        if (!mediaLoginChecked) await EnsureMediaLogin(request, cancellation);
         if (!IsReady()) throw new AppError("backend_unavailable", "官方执行器缺失或校验失败，请重新解压完整发布包。");
         var key = keys.Read();
         cancellation.ThrowIfCancellationRequested();
@@ -52,7 +83,15 @@ internal sealed class SpeechRunner(string executable, string expectedHash, TimeS
             var promptFile = Path.Combine(staging, "prompt.txt");
             var generatedFile = Path.Combine(staging, "audio." + request.Format);
             await File.WriteAllTextAsync(promptFile, request.Prompt, new UTF8Encoding(false), cancellation);
-            var start = CreateStartInfo(promptFile, generatedFile, request.Format, key);
+            string? referencesFile = null;
+            if (request.References is { Length: > 0 })
+            {
+                referencesFile = Path.Combine(staging, "references.json");
+                await using var mediaFile = File.Create(referencesFile);
+                await JsonSerializer.SerializeAsync(mediaFile, request.References.Select(item => item.ForSubmission()),
+                    MediaReference.SubmissionJson, cancellation);
+            }
+            var start = CreateStartInfo(promptFile, generatedFile, request.Format, key, referencesFile);
             key = string.Empty;
             using var process = new Process { StartInfo = start };
             try
@@ -105,7 +144,11 @@ internal sealed class SpeechRunner(string executable, string expectedHash, TimeS
         {
             try
             {
-                if (keepAudio || workspace is not null) File.Delete(Path.Combine(staging, "prompt.txt"));
+                if (keepAudio || workspace is not null)
+                {
+                    File.Delete(Path.Combine(staging, "prompt.txt"));
+                    File.Delete(Path.Combine(staging, "references.json"));
+                }
                 else Directory.Delete(staging, recursive: true);
             }
             catch (IOException) { }

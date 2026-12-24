@@ -5,14 +5,16 @@ namespace DoubaoAudio;
 
 internal static class ServiceFailure
 {
-    internal static async Task<string> ReadAsync(StreamReader reader)
+    internal static async Task<string> ReadAsync(StreamReader reader) => Classify(await ReadTextAsync(reader));
+
+    internal static async Task<string> ReadTextAsync(StreamReader reader)
     {
         var text = new StringBuilder();
         var buffer = new char[4096];
         int count;
         while ((count = await reader.ReadAsync(buffer)) > 0)
             if (text.Length < 65536) text.Append(buffer, 0, Math.Min(count, 65536 - text.Length));
-        return Classify(text.ToString());
+        return text.ToString();
     }
 
     internal static string Classify(string text)

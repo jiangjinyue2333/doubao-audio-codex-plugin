@@ -63,9 +63,10 @@ internal sealed record JobProgress(string Fingerprint, SegmentProgress[] Segment
 {
     public bool Cancelled { get; set; }
     public bool Paused { get; set; }
+    public bool MediaLoginRequired { get; set; }
 }
 internal sealed record JobResult(string Status, int Completed, int Total, int ExtraAttempts,
-    int[] Missing, string[] Outputs, object[] Errors);
+    int[] Missing, string[] Outputs, object[] Errors, bool NeedsMediaLogin);
 
 internal static class AudioJob
 {
@@ -74,13 +75,16 @@ internal static class AudioJob
     {
         var request = JobRequest.Load(path);
         using var jobLock = Lock(path + ".lock");
+        // Keep local references unchanged across uploads and retries, including other processes.
+        using var references = new ReferenceFiles(request.Segments.SelectMany(segment => segment.References ?? []));
         var progressPath = path + ".progress.json";
         var work = path + ".work";
-        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(request, GenerateRequest.Json))));
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            JsonSerializer.Serialize(request, GenerateRequest.Json) + references.ContentHashes())));
         var progress = LoadProgress(progressPath, fingerprint, request);
         if (progress.Cancelled && !resume) return Result("cancelled");
         if (progress.Paused && !resume) return Result("incomplete");
-        if (resume) { progress.Cancelled = false; progress.Paused = false; }
+        if (resume) { progress.Cancelled = false; progress.Paused = false; progress.MediaLoginRequired = false; }
         if (resume)
             foreach (var row in progress.Segments.Where(row => row.State != "completed" && row.Attempts > 0))
             {
@@ -124,6 +128,15 @@ internal static class AudioJob
                     catch (OperationCanceledException) { return Result("cancelled"); }
                 }
                 if (cancellation.IsCancellationRequested) return Result("cancelled");
+                try { await runner.EnsureMediaLogin(segment, cancellation); }
+                catch (OperationCanceledException) { return Result("cancelled"); }
+                catch (AppError ex) when (ex.Code == "media_login_required")
+                {
+                    progress.Paused = true;
+                    progress.MediaLoginRequired = true;
+                    Save(progressPath, progress);
+                    return Result("incomplete");
+                }
                 row.Attempts++;
                 row.State = "running";
                 row.Code = "outcome_unknown";
@@ -132,7 +145,7 @@ internal static class AudioJob
                 var workspace = Path.Combine(work, (index + 1).ToString("D4"), row.Attempts.ToString());
                 try
                 {
-                    await runner.Generate(segment, keys, cancellation, workspace);
+                    await runner.Generate(segment, keys, cancellation, workspace, mediaLoginChecked: true);
                     Complete(row, segment);
                 }
                 catch (Exception ex) when (ex is AppError or OperationCanceledException or IOException or UnauthorizedAccessException)
@@ -142,7 +155,7 @@ internal static class AudioJob
                     Save(progressPath, progress);
                     if (cancellation.IsCancellationRequested || row.Code == "cancelled") return Result("cancelled");
                     if (row.Code is "service_rejected" or "not_configured" or "key_unavailable" or "backend_unavailable"
-                        or "local_failure" or "start_failed")
+                        or "local_failure" or "start_failed" or "invalid_reference")
                     { progress.Paused = true; Save(progressPath, progress); return Result("incomplete"); }
                 }
             }
@@ -165,7 +178,8 @@ internal static class AudioJob
                 .Where(item => item.row.State != "completed").Select(item => item.index + 1).ToArray(),
             request.Segments.Where((_, index) => progress.Segments[index].State == "completed").Select(segment => segment.Output).ToArray(),
             progress.Segments.Select((row, index) => (row, index)).Where(item => item.row.State != "completed")
-                .Select(item => (object)new { segment = item.index + 1, code = item.row.Code, attempts = item.row.Attempts }).ToArray());
+                .Select(item => (object)new { segment = item.index + 1, code = item.row.Code, attempts = item.row.Attempts }).ToArray(),
+            progress.MediaLoginRequired);
         }
     }
 
@@ -201,7 +215,7 @@ internal static class AudioJob
                 if (row.Code is not ("" or "outcome_unknown" or "generation_failed" or "transient_failure" or "invalid_audio"
                     or "resume_requested" or "service_rejected" or "not_configured" or "key_unavailable" or "backend_unavailable"
                     or "local_failure" or "start_failed" or "cancelled" or "save_failed" or "output_exists" or "invalid_request"
-                    or "invalid_output")) throw new JsonException();
+                    or "invalid_output" or "invalid_reference")) throw new JsonException();
                 if (row.State == "completed" && (row.Attempts == 0 || AudioArtifact.Verify(request.Segments[index].Output,
                     request.Segments[index].Format) != row.OutputHash)) throw new JsonException();
             }

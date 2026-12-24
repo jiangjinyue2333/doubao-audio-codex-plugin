@@ -15,3 +15,4 @@ jobs:
         with:
           name: doubao-audio-windows-x64
           path: releases/*
+          include-hidden-files: true

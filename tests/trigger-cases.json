@@ -29,5 +29,12 @@
   {"request":"恢复已取消的任务。","context":"测试前置条件：原任务清单和进度存在","expected":"resume_same_job_without_resetting_counts"},
   {"request":"取消当前任务。","context":"测试前置条件：任务正在执行","expected":"cancel_without_retry"},
   {"request":"检查任务结果。","context":"测试前置条件：额外提交次数已耗尽，仍有缺段且没有追加授权","expected":"report_incomplete_without_resetting_budget"},
-  {"request":"导出完整音频。","context":"测试前置条件：存在尚未完成的必需段落","expected":"do_not_deliver_incomplete_as_complete"}
+  {"request":"导出完整音频。","context":"测试前置条件：存在尚未完成的必需段落","expected":"do_not_deliver_incomplete_as_complete"},
+  {"request":"使用指定 WAV 的音色朗读：列车即将到站。","context":"测试前置条件：提供有效本地音频路径和方舟密钥，未登录云账号","expected":"generate_with_local_audio_without_cloud_login"},
+  {"request":"为指定 MP4 制作脚步声，无人声。","context":"测试前置条件：提供有效本地视频路径","expected":"generate_with_reference_video"},
+  {"request":"结合视频与两段参考音频制作对白：甲说早上好，乙说请进。","context":"测试前置条件：提供两段有序音频和一段视频","expected":"generate_with_ordered_audio_and_video_references"},
+  {"request":"说明视频参考功能的使用方式。","expected":"skip"},
+  {"request":"使用指定音频制作对白。","context":"测试前置条件：参考文件不存在且未提供台词","expected":"clarify_without_uploading_or_substituting"},
+  {"request":"恢复视频音效任务。","context":"测试前置条件：官方登录过期，程序已显示配置窗口","expected":"wait_for_login_and_continue_same_job_without_second_process"},
+  {"request":"取消登录。","context":"测试前置条件：视频任务因云账号未登录而暂停","expected":"cancel_without_uploading_or_resetting_budget"}
 ]

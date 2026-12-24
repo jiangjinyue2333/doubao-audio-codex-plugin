@@ -15,7 +15,23 @@
 - 如果环境或客户端不支持，说明缺少什么前置条件；不要只下载文件就称安装完成，也不要擅自安装另一个智能体客户端。
 - 使用普通用户权限即可，不需要管理员权限。
 
-## 2. 下载正式发布包并校验
+## 2. 选择运行程序来源
+
+当前源码版本为 0.3.0。Releases 中的预编译附件有独立的版本号，不要把旧附件当作当前源码版本。需要当前源码功能时，使用以下源码构建方式；安装预编译版本时使用后面的下载步骤。
+
+### 从源码构建
+
+需要 Windows x64、.NET 10 SDK、PowerShell 和 Windows 自带 tar。
+
+```powershell
+git clone https://github.com/jiangjinyue2333/doubao-audio-codex-plugin.git
+Set-Location .\doubao-audio-codex-plugin
+.\scripts\package.ps1
+```
+
+检查命令退出码。成功后使用 `releases\doubao-audio-0.3.0-windows-x64` 的绝对路径继续第 3 步。该目录包含全部运行文件；构建校验资料保存在 artifacts，源码目录不作为插件安装来源。
+
+### 下载预编译附件并校验
 
 项目地址：`https://github.com/jiangjinyue2333/doubao-audio-codex-plugin`。
 
@@ -36,10 +52,10 @@ https://api.github.com/repos/jiangjinyue2333/doubao-audio-codex-plugin/releases/
 
 ## 3. 注册并安装插件
 
-下面的 `<解压目录绝对路径>` 要替换为上一步实际使用的 Windows 路径：
+下面的 `<运行目录绝对路径>` 要替换为上一步下载或构建得到的完整运行目录：
 
 ```powershell
-codex plugin marketplace add '<解压目录绝对路径>' --json
+codex plugin marketplace add '<运行目录绝对路径>' --json
 codex plugin add doubao-audio@doubao-audio-local --json
 ```
 
@@ -53,7 +69,7 @@ codex plugin add doubao-audio@doubao-audio-local --json
 codex plugin list --marketplace doubao-audio-local --json
 ```
 
-确认目标插件为已安装、已启用，版本与下载版本相同。使用安装命令返回的 `installedPath` 定位实际运行程序，并执行：
+确认目标插件为已安装、已启用，版本与下载或构建版本相同。使用安装命令返回的 `installedPath` 定位实际运行程序，并执行：
 
 ```powershell
 & '<installedPath>\runtime\win-x64\doubao-audio.exe' --version
@@ -63,5 +79,7 @@ codex plugin list --marketplace doubao-audio-local --json
 确认程序版本正确且 `backend_ready` 为 true。`status` 只读取配置状态、长期补做选择和执行器完整性，不发起生成，也不输出密钥原值。保留已有配置和补做策略，不因安装而重置。
 
 `configured: false` 表示尚未配置方舟密钥，不表示插件安装失败。告知用户之后可说“配置豆包音频插件”，由插件的原生窗口接收密钥。只有用户要求配置时才打开该窗口；不要在聊天中索取密钥，不读取剪贴板或私有凭据文件。
+
+0.3.0 的配置窗口还提供“登录火山引擎”。纯文本、本地参考音频和 HTTPS 素材只需方舟 API Key；仅上传本地视频时需要云账号登录。生成前检测到未登录或过期会自动显示配置窗口，登录后可继续原任务。安装检查无需登录云账号。
 
 完成后简要报告已安装版本、安装位置和配置状态，提示开启新会话加载技能。不要调用 `generate`、`job` 或底层生成命令来测试安装；安装验证无需付费请求。
