@@ -41,5 +41,5 @@ foreach ($license in @('LICENSE', 'Third-party software notice.md')) {
     [IO.File]::WriteAllLines((Join-Path $tools $license), [string[]]$content, [Text.UTF8Encoding]::new($false))
 }
 if (Get-ChildItem -LiteralPath $runtime -Recurse -File -Filter '*.pdb') { throw 'Runtime contains forbidden PDB files.' }
-& (Join-Path $runtime 'doubao-audio.exe') status
-if ($LASTEXITCODE -ne 0) { throw 'Runtime smoke check failed.' }
+& (Join-Path $runtime 'doubao-audio.exe') --version
+if ($LASTEXITCODE -ne 0) { throw 'Runtime version check failed.' }

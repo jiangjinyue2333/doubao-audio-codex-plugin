@@ -1,7 +1,7 @@
 {
   "name": "doubao-audio",
-  "version": "0.3.0",
-  "description": "用豆包 Seed Audio 1.5 制作配音和音效，支持参考音频和参考视频；Windows 本机加密保存方舟密钥。",
+  "version": "0.4.2",
+  "description": "用豆包音频制作配音和音效，默认 1.5，可明确选择 1.0；支持参考音频，1.5 支持参考视频。两种服务密钥在 Windows 本机分别加密保存。",
   "author": { "name": "Doubao Audio Plugin contributors" },
   "license": "MIT",
   "skills": "./skills/",

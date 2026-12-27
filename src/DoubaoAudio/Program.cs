@@ -25,10 +25,19 @@ internal static class Program
     {
         try
         {
+            if (args is ["job" or "resume", "--request", _, "--key-from", _])
+            {
+                keys = keys.UsingKeyFrom(args[4]);
+                args = args[..3];
+            }
             if (args is ["--version"])
-                Write(output, new { version = "0.3.0", backend = SpeechRunner.Version });
+                Write(output, new { version = "0.4.2", backend = SpeechRunner.Version });
             else if (args is ["status"])
-                Write(output, new { configured = keys.Exists, backend_ready = runner.IsReady(), model = GenerateRequest.Model,
+                Write(output, new { configured = keys.Exists, backend_ready = runner.IsReady(), model = GenerateRequest.DefaultModel,
+                    models = new[] {
+                        new { version = "1.5", model = GenerateRequest.DefaultModel, configured = keys.ForModel(GenerateRequest.DefaultModel).Exists },
+                        new { version = "1.0", model = GenerateRequest.LegacyModel, configured = keys.ForModel(GenerateRequest.LegacyModel).Exists }
+                    },
                     retry_unknown = RetryPolicy.Load(keys).RetryUnknown,
                     max_extra_per_segment = RetryPolicy.MaximumAttempts - 1, max_extra_per_job = RetryPolicy.MaximumExtraAttempts });
             else if (args is ["retry-policy", "--unknown", "retry" or "pause"])
@@ -48,10 +57,12 @@ internal static class Program
                 Write(output, result);
                 return result.Status == "completed" ? 0 : 2;
             }
-            else if (args is ["configure"])
+            else if (args is ["configure"] or ["configure", "--model", _])
             {
-                ShowSettings(keys, runner, cancellation);
-                Write(output, new { configured = keys.Exists });
+                var model = GenerateRequest.ResolveModel(args.Length == 3 ? args[2] : null);
+                var selectedKeys = keys.ForModel(model);
+                ShowSettings(selectedKeys, runner, cancellation);
+                Write(output, new { configured = selectedKeys.Exists, model });
             }
             else if (args is ["generate", "--request", var requestFile])
             {
@@ -64,9 +75,9 @@ internal static class Program
                         throw new OperationCanceledException();
                     runner.Generate(request, keys, cancellation).GetAwaiter().GetResult();
                 }
-                Write(output, new { status = "completed", output = request.Output, model = GenerateRequest.Model });
+                Write(output, new { status = "completed", output = request.Output, model = request.EffectiveModel });
             }
-            else throw new AppError("usage", "用法：doubao-audio status | configure | job --request <JSON> | resume --request <JSON> | retry-policy --unknown retry|pause | generate --request <JSON> | --version");
+            else throw new AppError("usage", "用法：doubao-audio status | configure [--model 1.5|1.0] | job --request <JSON> [--key-from 1.5|1.0] | resume --request <JSON> [--key-from 1.5|1.0] | retry-policy --unknown retry|pause | generate --request <JSON> | --version");
             return 0;
         }
         catch (AppError error)

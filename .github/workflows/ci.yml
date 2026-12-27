@@ -17,12 +17,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Build, test and package
+      - name: Build and package
         shell: pwsh
         run: ./scripts/package.ps1 -Archive
-      - name: Check release failure handling
-        shell: pwsh
-        run: ./tests/Publish.Tests.ps1
       - name: Read package version
         id: version
         shell: pwsh

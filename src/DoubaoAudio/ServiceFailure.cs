@@ -23,6 +23,9 @@ internal static class ServiceFailure
         if (result != "generation_failed") return result;
         foreach (var line in text.Split('\n'))
         {
+            foreach (var status in new[] { 400, 401, 403, 404 })
+                if (line.TrimStart().StartsWith($"Error: speech: audio HTTP {status} (", StringComparison.Ordinal))
+                    return "service_rejected";
             result = Parse(line.Trim());
             if (result == "generation_failed" && line.IndexOf('{') is var start && start >= 0)
                 result = Parse(line[start..].Trim());
@@ -46,7 +49,7 @@ internal static class ServiceFailure
                 or "ModelAccountConcurrentRequestsLimitExceeded") return "transient_failure";
             if (name.Split('.')[0] is "AuthenticationError" or "AccessDenied" or "QuotaExceeded"
                 or "SetLimitExceeded" or "AccountOverdueError" or "MissingParameter" or "InvalidParameter"
-                or "SpeechContentNotSpecifiedByPrompt" or "InputTextSensitiveContentDetected") return "service_rejected";
+                or "InvalidEndpointOrModel" or "SpeechContentNotSpecifiedByPrompt" or "InputTextSensitiveContentDetected") return "service_rejected";
         }
         catch (JsonException) { }
         return "generation_failed";

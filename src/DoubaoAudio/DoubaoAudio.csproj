@@ -3,7 +3,4 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>doubao-audio</AssemblyName>
   </PropertyGroup>
-  <ItemGroup>
-    <InternalsVisibleTo Include="DoubaoAudio.Tests" />
-  </ItemGroup>
 </Project>

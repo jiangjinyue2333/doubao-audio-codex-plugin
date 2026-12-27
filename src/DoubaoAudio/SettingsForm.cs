@@ -19,9 +19,9 @@ internal sealed class SettingsForm : Form
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(560, 400);
-        Text = "豆包音频设置";
-        AccessibleName = "豆包音频设置";
+        ClientSize = new Size(560, keys.IsSpeech ? 280 : 400);
+        Text = keys.IsSpeech ? "豆包音频 1.0 设置" : "豆包音频 1.5 设置";
+        AccessibleName = Text;
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -41,23 +41,24 @@ internal sealed class SettingsForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(new Label
         {
-            Text = "填写火山方舟 API 密钥。仅在本机加密保存，保存时不联网。",
+            Text = $"填写{keys.KeyLabel}。仅在本机加密保存，保存时不联网。",
             Dock = DockStyle.Fill, AutoSize = true, TabStop = false,
             Margin = new Padding(3, 3, 3, 12)
         }, 0, 0);
         layout.Controls.Add(new Label
         {
-            Text = "方舟 API 密钥(&K)", AutoSize = true, TabStop = false, TabIndex = 0
+            Text = keys.KeyLabel + "(&K)", AutoSize = true, TabStop = false, TabIndex = 0
         }, 0, 1);
         KeyInput = new TextBox
         {
-            AccessibleName = "方舟 API 密钥", UseSystemPasswordChar = true, MaxLength = 4096,
+            AccessibleName = keys.KeyLabel, UseSystemPasswordChar = true, MaxLength = 4096,
             Dock = DockStyle.Fill, TabIndex = 1
         };
         layout.Controls.Add(KeyInput, 0, 2);
         layout.Controls.Add(new Label
         {
-            Text = keys.Exists ? "已配置。填写新密钥可替换；原值不会显示。" : "尚未配置。生成音频将使用你的方舟账户额度。",
+            Text = keys.Exists ? "本机已保存，服务端权限未验证。填写新密钥可替换。"
+                : keys.IsSpeech ? "尚未保存 1.0 语音接口使用的密钥。" : "尚未保存 1.5 方舟接口使用的密钥。",
             Dock = DockStyle.Fill, AutoSize = true, TabStop = false, Margin = new Padding(3, 12, 3, 12)
         }, 0, 3);
         LoginStatus = new TextBox
@@ -69,6 +70,7 @@ internal sealed class SettingsForm : Form
         };
         layout.Controls.Add(LoginStatus, 0, 4);
         LoginButton = MakeButton("登录火山引擎(&L)", "登录火山引擎", 4);
+        LoginStatus.Visible = LoginButton.Visible = !keys.IsSpeech;
         LoginButton.Anchor = AnchorStyles.Left;
         layout.Controls.Add(LoginButton, 0, 5);
         var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, TabStop = false, TabIndex = 5 };
@@ -86,6 +88,7 @@ internal sealed class SettingsForm : Form
         Controls.Add(layout);
         AcceptButton = SaveButton;
         CancelButton = CloseButton;
+        CloseButton.Click += (_, _) => Close();
         KeyInput.TextChanged += (_, _) => SaveButton.Enabled = KeyStore.IsValid(KeyInput.Text.Trim());
         SaveButton.Click += (_, _) =>
         {
@@ -105,7 +108,7 @@ internal sealed class SettingsForm : Form
         };
         RemoveButton.Click += (_, _) =>
         {
-            if (MessageBox.Show(this, "移除本机保存的密钥？这不会撤销方舟云端密钥。", Text,
+            if (MessageBox.Show(this, $"移除本机保存的{keys.KeyLabel}？这不会撤销云端密钥。", Text,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             try
             {

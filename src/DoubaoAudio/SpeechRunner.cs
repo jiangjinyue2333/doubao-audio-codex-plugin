@@ -42,12 +42,18 @@ internal sealed class SpeechRunner(string executable, string expectedHash, TimeS
     }
 
     internal ProcessStartInfo CreateStartInfo(string promptFile, string outputFile, string format, string key,
-        string? referencesFile = null)
+        string? referencesFile = null, string model = GenerateRequest.DefaultModel)
     {
+        var credential = model switch
+        {
+            GenerateRequest.DefaultModel => "VOLCENGINE_ARK_API_KEY",
+            GenerateRequest.LegacyModel => "VOLCENGINE_SPEECH_API_KEY",
+            _ => throw new AppError("invalid_request", "不支持的模型。")
+        };
         var start = CreateProcessStartInfo();
         start.WorkingDirectory = Path.GetDirectoryName(promptFile)!;
-        start.Environment["VOLCENGINE_ARK_API_KEY"] = key;
-        foreach (var arg in new[] { "audio", "create", "--model", GenerateRequest.Model,
+        start.Environment[credential] = key;
+        foreach (var arg in new[] { "audio", "create", "--model", model,
             "--prompt-file", promptFile, "--output", outputFile, "--format", format,
             "--auth", "api-key", "--timeout", "5m" })
             start.ArgumentList.Add(arg);
@@ -71,9 +77,10 @@ internal sealed class SpeechRunner(string executable, string expectedHash, TimeS
     {
         request.Validate();
         using var references = new ReferenceFiles(request.References ?? []);
+        request.Validate(checkOutput: false);
         if (!mediaLoginChecked) await EnsureMediaLogin(request, cancellation);
         if (!IsReady()) throw new AppError("backend_unavailable", "官方执行器缺失或校验失败，请重新解压完整发布包。");
-        var key = keys.Read();
+        var key = keys.ForModel(request.EffectiveModel).Read();
         cancellation.ThrowIfCancellationRequested();
         var staging = workspace is null ? Directory.CreateTempSubdirectory("doubao-audio-").FullName
             : Directory.CreateDirectory(workspace).FullName;
@@ -88,17 +95,21 @@ internal sealed class SpeechRunner(string executable, string expectedHash, TimeS
             {
                 referencesFile = Path.Combine(staging, "references.json");
                 await using var mediaFile = File.Create(referencesFile);
-                await JsonSerializer.SerializeAsync(mediaFile, request.References.Select(item => item.ForSubmission()),
+                await JsonSerializer.SerializeAsync(mediaFile, request.References.Select(item => item.ForSubmission(request.UsesSpeech)),
                     MediaReference.SubmissionJson, cancellation);
             }
-            var start = CreateStartInfo(promptFile, generatedFile, request.Format, key, referencesFile);
+            var start = CreateStartInfo(promptFile, generatedFile, request.Format, key, referencesFile, request.EffectiveModel);
             key = string.Empty;
             using var process = new Process { StartInfo = start };
             try
             {
                 if (!process.Start()) throw new AppError("start_failed", "无法启动音频执行器。");
             }
-            finally { start.Environment.Remove("VOLCENGINE_ARK_API_KEY"); }
+            finally
+            {
+                start.Environment.Remove("VOLCENGINE_ARK_API_KEY");
+                start.Environment.Remove("VOLCENGINE_SPEECH_API_KEY");
+            }
             process.StandardInput.Close();
             // Retain only a fixed classification; upstream text may contain credentials.
             var stdout = ServiceFailure.ReadAsync(process.StandardOutput);

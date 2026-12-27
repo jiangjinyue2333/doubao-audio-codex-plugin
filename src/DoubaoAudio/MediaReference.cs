@@ -17,25 +17,27 @@ internal sealed record MediaReference(
     internal static readonly JsonSerializerOptions SubmissionJson = new(GenerateRequest.Json)
         { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    internal MediaReference ForSubmission() => AudioFile is null ? this : this with
+    internal MediaReference ForSubmission(bool speech = false) => speech || AudioFile is null ? this : this with
     {
         AudioUrl = "data:" + (Path.GetExtension(AudioFile).Equals(".wav", StringComparison.OrdinalIgnoreCase) ? "audio/wav" : "audio/mpeg")
             + ";base64," + Convert.ToBase64String(File.ReadAllBytes(AudioFile)),
         AudioFile = null
     };
 
-    internal static void ValidateAll(MediaReference[]? references)
+    internal static void ValidateAll(MediaReference[]? references, bool speech = false)
     {
         if (references is null) return;
         if (references.Length > 7 || references.Any(item => item is null))
             throw new AppError("invalid_reference", "参考素材须为最多 6 段音频和 1 段视频。");
-        foreach (var item in references) item.Validate();
+        if (speech && (references.Length > 3 || references.Any(item => item.VideoFile is not null || item.VideoUrl is not null)))
+            throw new AppError("invalid_reference", "音频 1.0 最多支持 3 段参考音频，不支持参考视频；请调整素材或明确选择其他模型。");
+        foreach (var item in references) item.Validate(speech);
         if (references.Count(item => item.AudioFile is not null || item.AudioUrl is not null) > 6
             || references.Count(item => item.VideoFile is not null || item.VideoUrl is not null) > 1)
             throw new AppError("invalid_reference", "参考素材须为最多 6 段音频和 1 段视频。");
     }
 
-    private void Validate()
+    private void Validate(bool speech)
     {
         var sources = new[] { AudioFile, AudioUrl, VideoFile, VideoUrl };
         if (sources.Count(value => value is not null) != 1)
@@ -60,8 +62,9 @@ internal sealed record MediaReference(
         try
         {
             var file = new FileInfo(value);
-            if (!file.Exists || file.Length == 0 || file.Length > (AudioFile is not null ? 15_000_000 : 200_000_000))
-                throw new AppError("invalid_reference", "参考文件须存在且非空；音频最大 15 MB，视频最大 200 MB。");
+            var maximum = AudioFile is not null ? (speech ? 10_000_000 : 15_000_000) : 200_000_000;
+            if (!file.Exists || file.Length == 0 || file.Length > maximum)
+                throw new AppError("invalid_reference", $"参考文件须存在且非空；当前素材大小上限为 {maximum / 1_000_000} MB。");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { throw new AppError("invalid_reference", "无法读取参考文件，请检查文件路径与权限。"); }

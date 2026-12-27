@@ -66,7 +66,7 @@ internal sealed record JobProgress(string Fingerprint, SegmentProgress[] Segment
     public bool MediaLoginRequired { get; set; }
 }
 internal sealed record JobResult(string Status, int Completed, int Total, int ExtraAttempts,
-    int[] Missing, string[] Outputs, object[] Errors, bool NeedsMediaLogin);
+    int[] Missing, string[] Outputs, object[] Errors, bool NeedsMediaLogin, string[] Models);
 
 internal static class AudioJob
 {
@@ -179,7 +179,7 @@ internal static class AudioJob
             request.Segments.Where((_, index) => progress.Segments[index].State == "completed").Select(segment => segment.Output).ToArray(),
             progress.Segments.Select((row, index) => (row, index)).Where(item => item.row.State != "completed")
                 .Select(item => (object)new { segment = item.index + 1, code = item.row.Code, attempts = item.row.Attempts }).ToArray(),
-            progress.MediaLoginRequired);
+            progress.MediaLoginRequired, request.Segments.Select(segment => segment.EffectiveModel).ToArray());
         }
     }
 
